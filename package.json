@@ -1,0 +1,12 @@
+{
+  "name": "jmychn.com",
+  "private": true,
+  "description": "Personal site. Only the three.js background needs building; everything else is plain HTML and CSS.",
+  "scripts": {
+    "build": "esbuild src/ambient.js --bundle --minify --format=esm --target=es2022 --legal-comments=linked --outfile=js/ambient.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "0.187.0"
+  }
+}

@@ -2,12 +2,16 @@
 
 Personal site for Jimmy Chen — <https://jmychn.com/> (served by GitHub Pages, also at <https://jimmychen7.github.io/>).
 
-Plain HTML and CSS. There is no build step: edit the files and push.
+Plain HTML and CSS: edit the files and push. The one exception is the three.js background, which is bundled from
+`src/ambient.js` into `js/ambient.js` — after changing it, run `npm install` once and then `npm run build`, and commit
+the result.
 
 ```
 index.html      the page
 404.html        not-found page (GitHub Pages serves it automatically)
 css/style.css   all styles
+src/ambient.js  three.js background (source)
+js/ambient.js   three.js background (built bundle, includes three.js — MIT)
 fonts/          Inter, self-hosted (SIL Open Font License — see fonts/OFL.txt)
 img/            favicon, touch icon and link-preview image
 ```
@@ -29,6 +33,8 @@ python3 -m http.server 8000
   targets.
 - **Fast and self-contained.** One stylesheet, one self-hosted variable font, inline SVG icons. The only third-party
   request is the LinkedIn badge.
+- **3D as an enhancement.** The three.js background loads after the page has rendered. Without WebGL the CSS
+  background stays; with reduced motion it draws a single still frame; it pauses when the tab is hidden.
 - **Modern CSS, no tooling.** Cascade layers, nesting, design tokens with `light-dark()` and `oklch()`, logical
   properties, fluid sizing with `clamp()`. Everything used is Baseline Widely Available.
 
@@ -38,7 +44,7 @@ All in `css/style.css`, under `@layer components`:
 
 | Class        | What it is                                                              |
 | ------------ | ----------------------------------------------------------------------- |
-| `.ambient`   | Drifting gradient background with film grain                            |
+| `.ambient`   | Background: three.js liquid surface, CSS gradient fallback, film grain  |
 | `.card`      | The glass surface                                                       |
 | `.identity`  | Monogram, name and profile link, with the LinkedIn badge as enhancement |
 | `.avatar`    | Monogram disc                                                           |
