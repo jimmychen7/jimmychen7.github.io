@@ -8,10 +8,25 @@
   <meta name="description" content="Jimmy Chen — resume, LinkedIn profile and contact details.">
   <link rel="canonical" href="https://jmychn.com/">
 
-  <!-- Colour scheme: dark by design, light when the visitor's system asks for it -->
+  <!-- Theme follows the visitor's own clock: light from 07:00 to 19:00, dark otherwise.
+       Without scripting, the system preference decides. -->
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)">
+  <script>
+    (function applyTheme() {
+      var hour = new Date().getHours();
+      var theme = hour >= 7 && hour < 19 ? 'light' : 'dark';
+      var root = document.documentElement;
+      if (root.dataset.theme !== theme) {
+        root.dataset.theme = theme;
+        document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+          meta.content = theme === 'light' ? '#f5f7fb' : '#000000';
+        });
+      }
+      setTimeout(applyTheme, 60000); // switch over if the page is left open
+    })();
+  </script>
 
   <!-- Link previews -->
   <meta property="og:type" content="profile">
@@ -109,8 +124,8 @@
   </main>
 
   <script>
-    // Match the LinkedIn badge to the visitor's colour scheme before LinkedIn's script reads it.
-    if (matchMedia('(prefers-color-scheme: light)').matches) {
+    // Match the LinkedIn badge to the page's theme before LinkedIn's script reads it.
+    if (document.documentElement.dataset.theme === 'light') {
       document.querySelector('.LI-profile-badge').dataset.theme = 'light';
     }
   </script>

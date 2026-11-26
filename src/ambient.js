@@ -2,7 +2,10 @@
  * Ambient background, rendered with three.js.
  *
  * A slowly rolling liquid surface, lit from the pointer's side and tinted with
- * the same four mesh colours the stylesheet defines. This is an enhancement:
+ * the same four mesh colours the stylesheet defines. The card is a slab of
+ * liquid glass in the same scene: a real 3D object, placed exactly behind the
+ * HTML card, that bends the surface at its rounded edges and picks up soft
+ * highlights. The text and links stay HTML on top. This is an enhancement:
  * the CSS background in style.css stays in place until the first frame has
  * drawn, and remains the fallback when WebGL isn't available.
  *
@@ -11,16 +14,53 @@
 
 import {
   Color,
+  ExtrudeGeometry,
   Mesh,
+  MeshPhysicalMaterial,
   PerspectiveCamera,
   PlaneGeometry,
+  PMREMGenerator,
   Scene,
   ShaderMaterial,
+  Shape,
   Vector2,
   WebGLRenderer,
 } from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const MAX_PIXEL_RATIO = 1.5;
+const CAMERA_Z = 9;
+const GLASS_Z = 2;
+const EDGE = 12; // px: how far the glass's rounded edge curves in
+
+/** A rounded rectangle with a curved rim, centred on the origin. */
+function slabGeometry(width, height, radius, edge) {
+  const w = width - 2 * edge;
+  const h = height - 2 * edge;
+  const r = Math.max(Math.min(radius - edge, w / 2, h / 2), 0.0001);
+  const x = -w / 2;
+  const y = -h / 2;
+  const shape = new Shape();
+  shape.moveTo(x + r, y);
+  shape.lineTo(x + w - r, y);
+  shape.absarc(x + w - r, y + r, r, -Math.PI / 2, 0);
+  shape.lineTo(x + w, y + h - r);
+  shape.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2);
+  shape.lineTo(x + r, y + h);
+  shape.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI);
+  shape.lineTo(x, y + r);
+  shape.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+  const geometry = new ExtrudeGeometry(shape, {
+    depth: edge * 0.5,
+    bevelEnabled: true,
+    bevelSize: edge,
+    bevelThickness: edge,
+    bevelSegments: 12,
+    curveSegments: 24,
+  });
+  geometry.translate(0, 0, -edge * 0.25);
+  return geometry;
+}
 
 const vertexShader = /* glsl */ `
   uniform float uTime;
@@ -76,7 +116,7 @@ const fragmentShader = /* glsl */ `
     vec2 uv = gl_FragCoord.xy / uResolution;
     uv += n.xy * 0.22;
     vec2 p = vec2(uv.x * aspect, uv.y);
-    float r = 0.62 * max(aspect, 1.0);
+    float r = 0.74 * max(aspect, 1.0);
 
     vec3 colour = uBackground;
     colour = blob(colour, uMesh[0], p, vec2(0.20 * aspect, 0.70), r);
@@ -93,7 +133,11 @@ const fragmentShader = /* glsl */ `
     colour *= 1.0 + uRelief * (diffuse - 0.94) * 4.0;
     colour += (colour + 0.04) * uSheen * (crest * 0.35 + slope * 1.6);
 
+    // The maths above is in display (sRGB) space. Hand three.js linear light so
+    // the glass, which samples this surface, refracts the right values.
+    colour = pow(max(colour, 0.0), vec3(2.2));
     gl_FragColor = vec4(colour, 1.0);
+    #include <colorspace_fragment>
   }
 `;
 
@@ -111,13 +155,14 @@ function start(host) {
   const canvas = document.createElement('canvas');
   let renderer;
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
+    renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   } catch {
     return; // No WebGL: the CSS background stays.
   }
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(50, 1, 0.1, 100);
+  camera.position.z = CAMERA_Z;
   const uniforms = {
     uTime: { value: 0 },
     uResolution: { value: new Vector2(1, 1) },
@@ -135,11 +180,65 @@ function start(host) {
   surface.rotation.x = -0.5;
   scene.add(surface);
 
+  // Soft studio reflections for the glass.
+  const pmrem = new PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+
+  // The glass slab. Its geometry is rebuilt to match the HTML card's size and
+  // corner radius; each frame it is moved to sit exactly behind the card.
+  const card = document.querySelector('.card');
+  const glass = new Mesh(
+    undefined,
+    new MeshPhysicalMaterial({
+      roughness: 0.2,
+      metalness: 0,
+      transmission: 1,
+      thickness: 0.9,
+      ior: 1.5,
+      dispersion: 5,
+      specularIntensity: 1,
+    }),
+  );
+  glass.position.z = GLASS_Z;
+  glass.visible = false;
+  scene.add(glass);
+
+  let slabKey = '';
+  function layoutGlass() {
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const { clientWidth: vw, clientHeight: vh } = host;
+    const unitsPerPixel = (2 * (CAMERA_Z - GLASS_Z) * Math.tan((camera.fov * Math.PI) / 360)) / vh;
+
+    // offsetWidth/Height ignore CSS transforms, so the slab is built once at
+    // the card's resting size and scaled to follow its entrance animation.
+    const w = card.offsetWidth;
+    const h = card.offsetHeight;
+    const radius = parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0;
+    const key = [w, h, radius, vh].join();
+    if (key !== slabKey) {
+      slabKey = key;
+      glass.geometry?.dispose();
+      glass.geometry = slabGeometry(w * unitsPerPixel, h * unitsPerPixel, radius * unitsPerPixel, EDGE * unitsPerPixel);
+    }
+
+    glass.visible = w > 0 && h > 0;
+    glass.scale.setScalar(w ? rect.width / w : 1);
+    glass.position.x = (rect.left + rect.width / 2 - vw / 2) * unitsPerPixel;
+    glass.position.y = (vh / 2 - rect.top - rect.height / 2) * unitsPerPixel;
+  }
+
   // Colours come from the stylesheet's tokens, so there is one source of truth.
   const probe = document.createElement('span');
   probe.hidden = true;
   host.append(probe);
-  const light = matchMedia('(prefers-color-scheme: light)');
+  const systemLight = matchMedia('(prefers-color-scheme: light)');
+  // The page picks its theme from the visitor's clock and records it on <html>.
+  const isLight = () => {
+    const theme = document.documentElement.dataset.theme;
+    return theme ? theme === 'light' : systemLight.matches;
+  };
   function readTokens() {
     // WebGL output here is treated as sRGB, so copy the channels untouched.
     const set = (target, token) => {
@@ -147,8 +246,11 @@ function start(host) {
     };
     set(uniforms.uBackground.value, '--bg');
     uniforms.uMesh.value.forEach((c, i) => set(c, `--mesh-${i + 1}`));
-    uniforms.uRelief.value = light.matches ? 0.05 : 0.3;
-    uniforms.uSheen.value = light.matches ? 0.03 : 0.6;
+    const light = isLight();
+    uniforms.uRelief.value = light ? 0.05 : 0.3;
+    uniforms.uSheen.value = light ? 0.03 : 0.6;
+    scene.environmentIntensity = light ? 0.6 : 0.045;
+    glass.material.color.set(light ? 0xffffff : 0xd4d6e0);
   }
 
   function resize() {
@@ -169,8 +271,10 @@ function start(host) {
   function render(now) {
     uniforms.uTime.value = (now - started) / 1000;
     uniforms.uPointer.value.lerp(pointerTarget, 0.04);
-    camera.position.set(uniforms.uPointer.value.x * 0.6, uniforms.uPointer.value.y * 0.4, 9);
-    camera.lookAt(0, 0, 0);
+    // The camera stays put so the glass lines up with the HTML card; the
+    // surface slides a little instead, which reads as the same parallax.
+    surface.position.set(uniforms.uPointer.value.x * -0.5, uniforms.uPointer.value.y * -0.35, 0);
+    layoutGlass();
     renderer.render(scene, camera);
   }
 
@@ -196,16 +300,22 @@ function start(host) {
   addEventListener('resize', () => { resize(); update(); });
   document.addEventListener('visibilitychange', update);
   reducedMotion.addEventListener('change', update);
-  light.addEventListener('change', () => { readTokens(); update(); });
+  const retheme = () => { readTokens(); update(); };
+  systemLight.addEventListener('change', retheme);
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  // Keep the glass on the card when the page scrolls or the card changes size
+  // (matters when nothing is animating, e.g. reduced motion).
+  addEventListener('scroll', update, { passive: true });
+  if (card) new ResizeObserver(update).observe(card);
 
   // If the GPU context is lost, hand back to the CSS background.
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     cancelAnimationFrame(frame);
-    host.classList.remove('ambient--webgl');
+    document.documentElement.classList.remove('webgl');
   });
   canvas.addEventListener('webglcontextrestored', () => {
-    host.classList.add('ambient--webgl');
+    document.documentElement.classList.add('webgl');
     update();
   });
 
@@ -213,7 +323,7 @@ function start(host) {
   readTokens();
   resize();
   update();
-  host.classList.add('ambient--webgl');
+  document.documentElement.classList.add('webgl');
 }
 
 const host = document.querySelector('.ambient');
