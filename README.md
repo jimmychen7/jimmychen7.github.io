@@ -24,9 +24,8 @@ python3 -m http.server 8000
 
 ## Principles
 
-- **Content first, enhancement second.** The name and links are in the HTML. The LinkedIn badge is loaded by a
-  third-party script that content blockers often stop, so it is treated as an upgrade: when it renders it replaces the
-  native fallback; when it can't, the page still says who it belongs to.
+- **Content first, enhancement second.** The name and links are plain HTML and work with scripting off. Everything
+  three.js draws sits behind them.
 - **Theme by time of day.** Light from 07:00 to 19:00 on the visitor's own clock, dark otherwise; it switches over if
   the page is left open. The hours are in the small script in each page's `<head>`. Without scripting, the system
   preference decides.
@@ -34,10 +33,10 @@ python3 -m http.server 8000
   `prefers-reduced-motion` allows it. Reduced transparency, increased contrast, forced colours and print are handled.
 - **Accessible by default.** One `<h1>`, landmark elements, visible keyboard focus, labelled new-tab links, 44px+ tap
   targets.
-- **Fast and self-contained.** One stylesheet, one self-hosted variable font, inline SVG icons. The only third-party
-  request is the LinkedIn badge.
-- **Liquid glass, as an enhancement.** three.js draws a rolling liquid surface and, in front of it, the card as a
-  slab of glass that refracts the surface at its rounded rim. The slab is positioned from the HTML card's own box, so
+- **Fast and self-contained.** One stylesheet, one self-hosted variable font, inline SVG icons. There are no
+  third-party requests.
+- **Liquid glass, as an enhancement.** three.js draws a rolling liquid surface that ripples under the pointer, glass
+  droplets drifting around the page, and the card as a slab of glass that refracts the surface at its rounded rim. The slab is positioned from the HTML card's own box, so
   text and links stay real HTML on top. It loads after the page has rendered. Without WebGL the CSS glass and
   background stay; with reduced motion it draws a single still frame; it pauses when the tab is hidden.
 - **Modern CSS, no tooling.** Cascade layers, nesting, design tokens with `light-dark()` and `oklch()`, logical
@@ -49,10 +48,10 @@ All in `css/style.css`, under `@layer components`:
 
 | Class        | What it is                                                              |
 | ------------ | ----------------------------------------------------------------------- |
-| `.ambient`   | three.js scene (liquid surface + glass slab), CSS fallback, film grain |
+| `.ambient`   | three.js scene (surface, droplets, glass card), CSS fallback, grain     |
 | `.card`      | The glass card: 3D slab with WebGL, CSS frosted glass without           |
-| `.identity`  | Monogram, name and profile link, with the LinkedIn badge as enhancement |
-| `.avatar`    | Monogram disc                                                           |
+| `.identity`  | Monogram, name and profile link                                         |
+| `.avatar`    | Monogram: a glass bead with WebGL, a CSS disc without                   |
 | `.actions`   | Stack of full-width buttons                                             |
 | `.button`    | Glass button; `.button--primary` is the filled variant                  |
 | `.message`   | Heading and supporting line (404 page)                                  |

@@ -2,7 +2,8 @@
  * Ambient background, rendered with three.js.
  *
  * A slowly rolling liquid surface, lit from the pointer's side and tinted with
- * the same four mesh colours the stylesheet defines. The card is a slab of
+ * the same four mesh colours the stylesheet defines; it ripples where the
+ * pointer moves. Glass droplets drift around the page. The card is a slab of
  * liquid glass in the same scene: a real 3D object, placed exactly behind the
  * HTML card, that bends the surface at its rounded edges and picks up soft
  * highlights. The text and links stay HTML on top. This is an enhancement:
@@ -23,6 +24,7 @@ import {
   Scene,
   ShaderMaterial,
   Shape,
+  SphereGeometry,
   Vector2,
   WebGLRenderer,
 } from 'three';
@@ -32,6 +34,19 @@ const MAX_PIXEL_RATIO = 1.5;
 const CAMERA_Z = 9;
 const GLASS_Z = 2;
 const EDGE = 12; // px: how far the glass's rounded edge curves in
+const HALF_FOV_TAN = Math.tan((50 * Math.PI) / 360);
+
+// Droplets: [x, y, radius, depth]. x and y are fractions of the viewport from
+// its centre (y up), chosen to sit around the card rather than over its text;
+// radius is in px for an 800px-tall view; depth is distance towards the camera.
+const DROPLETS_WIDE = [
+  [-0.36, 0.27, 64, 1.2], [0.37, -0.29, 88, 2.6], [0.3, 0.35, 34, 0.4], [-0.29, -0.36, 48, 3.2],
+  [-0.45, -0.06, 22, 2.0], [0.46, 0.1, 26, 1.0], [0.2, 0.31, 16, 3.4],
+];
+const DROPLETS_NARROW = [
+  [-0.27, 0.37, 46, 1.5], [0.3, 0.41, 22, 2.8], [0.27, -0.38, 54, 2.2], [-0.31, -0.43, 20, 0.8],
+  [0.05, 0.45, 12, 3.2],
+];
 
 /** A rounded rectangle with a curved rim, centred on the origin. */
 function slabGeometry(width, height, radius, edge) {
@@ -64,6 +79,8 @@ function slabGeometry(width, height, radius, edge) {
 
 const vertexShader = /* glsl */ `
   uniform float uTime;
+  uniform vec2 uRippleAt;
+  uniform float uRipple;
   varying vec3 vNormal;
   varying float vHeight;
 
@@ -74,6 +91,9 @@ const vertexShader = /* glsl */ `
     h += 0.40 * sin(p.y * 0.55 - t * 0.17 + 1.9 * sin(p.x * 0.36 - t * 0.09));
     h += 0.16 * sin((p.x + p.y) * 0.95 + t * 0.27);
     h += 0.07 * sin((p.x - p.y) * 1.70 - t * 0.33);
+    // Rings spreading from wherever the pointer last moved.
+    float d = distance(p, uRippleAt);
+    h += uRipple * 0.16 * sin(d * 3.2 - t * 2.6) * exp(-d * 0.6);
     return h;
   }
 
@@ -167,6 +187,8 @@ function start(host) {
     uTime: { value: 0 },
     uResolution: { value: new Vector2(1, 1) },
     uPointer: { value: new Vector2(-0.35, 0.45) },
+    uRippleAt: { value: new Vector2(0, 0) },
+    uRipple: { value: 0 },
     uBackground: { value: new Color() },
     uMesh: { value: [new Color(), new Color(), new Color(), new Color()] },
     uRelief: { value: 0 },
@@ -204,12 +226,61 @@ function start(host) {
   glass.visible = false;
   scene.add(glass);
 
+  // Clear glass for the droplets and for the bead behind the monogram.
+  const clearGlass = new MeshPhysicalMaterial({
+    roughness: 0.03,
+    metalness: 0,
+    transmission: 1,
+    thickness: 1.6,
+    ior: 1.33,
+    dispersion: 6,
+    iridescence: 0.3,
+    iridescenceIOR: 1.3,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+  });
+  const sphere = new SphereGeometry(1, 48, 32);
+  const droplets = DROPLETS_WIDE.map(() => {
+    const mesh = new Mesh(sphere, clearGlass);
+    scene.add(mesh);
+    return mesh;
+  });
+  const avatar = document.querySelector('.avatar');
+  const bead = new Mesh(sphere, clearGlass);
+  bead.visible = false;
+  scene.add(bead);
+
+  /** World units per CSS pixel for something `depth` units towards the camera. */
+  const unitsPerPixelAt = (depth) => (2 * (CAMERA_Z - depth) * HALF_FOV_TAN) / host.clientHeight;
+
+  function layoutDroplets(time) {
+    const { clientWidth: vw, clientHeight: vh } = host;
+    const set = vw >= 700 ? DROPLETS_WIDE : DROPLETS_NARROW;
+    const size = Math.min(Math.max(Math.min(vw, vh) / 800, 0.7), 1.25);
+    const pointer = uniforms.uPointer.value;
+    droplets.forEach((mesh, i) => {
+      const spec = set[i];
+      mesh.visible = Boolean(spec);
+      if (!spec) return;
+      const [fx, fy, radius, depth] = spec;
+      const upp = unitsPerPixelAt(depth);
+      // Drift on slow loops, lean away from the pointer by depth, and wobble
+      // slightly out of round so they read as liquid.
+      const x = fx * vw + Math.cos(time * 0.23 + i * 2.1) * 9 - pointer.x * (depth + 1) * 7;
+      const y = fy * vh + Math.sin(time * 0.31 + i * 1.7) * 12 - pointer.y * (depth + 1) * 5;
+      const wobble = Math.sin(time * 0.7 + i * 1.3) * 0.045;
+      const r = radius * size * upp;
+      mesh.position.set(x * upp, y * upp, depth);
+      mesh.scale.set(r * (1 + wobble), r * (1 - wobble), r);
+    });
+  }
+
   let slabKey = '';
   function layoutGlass() {
     if (!card) return;
     const rect = card.getBoundingClientRect();
     const { clientWidth: vw, clientHeight: vh } = host;
-    const unitsPerPixel = (2 * (CAMERA_Z - GLASS_Z) * Math.tan((camera.fov * Math.PI) / 360)) / vh;
+    const unitsPerPixel = unitsPerPixelAt(GLASS_Z);
 
     // offsetWidth/Height ignore CSS transforms, so the slab is built once at
     // the card's resting size and scaled to follow its entrance animation.
@@ -227,6 +298,16 @@ function start(host) {
     glass.scale.setScalar(w ? rect.width / w : 1);
     glass.position.x = (rect.left + rect.width / 2 - vw / 2) * unitsPerPixel;
     glass.position.y = (vh / 2 - rect.top - rect.height / 2) * unitsPerPixel;
+
+    // The bead: a flattened sphere resting on the slab, under the monogram.
+    bead.visible = Boolean(avatar) && glass.visible;
+    if (avatar) {
+      const a = avatar.getBoundingClientRect();
+      const upp = unitsPerPixelAt(GLASS_Z + 0.2);
+      const radius = (a.width / 2) * upp;
+      bead.position.set((a.left + a.width / 2 - vw / 2) * upp, (vh / 2 - a.top - a.height / 2) * upp, GLASS_Z + 0.2);
+      bead.scale.set(radius, radius, radius * 0.45);
+    }
   }
 
   // Colours come from the stylesheet's tokens, so there is one source of truth.
@@ -249,7 +330,12 @@ function start(host) {
     const light = isLight();
     uniforms.uRelief.value = light ? 0.05 : 0.3;
     uniforms.uSheen.value = light ? 0.03 : 0.6;
-    scene.environmentIntensity = light ? 0.6 : 0.045;
+    scene.environmentIntensity = light ? 0.6 : 0.3;
+    glass.material.specularIntensity = light ? 1 : 0.15; // keep the dark card's face clear
+    // At night the droplets would only refract darkness, so they carry a
+    // faint glow in the page's own violet to stay readable as glass.
+    clearGlass.emissive.setRGB(...cssColour(probe, 'var(--mesh-2)'), 'srgb');
+    clearGlass.emissiveIntensity = light ? 0 : 0.55;
     glass.material.color.set(light ? 0xffffff : 0xd4d6e0);
   }
 
@@ -265,6 +351,7 @@ function start(host) {
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const pointerTarget = uniforms.uPointer.value.clone();
+  let rippleTarget = 0;
   const started = performance.now() - 40_000; // begin mid-flow, not flat
   let frame = 0;
 
@@ -274,7 +361,10 @@ function start(host) {
     // The camera stays put so the glass lines up with the HTML card; the
     // surface slides a little instead, which reads as the same parallax.
     surface.position.set(uniforms.uPointer.value.x * -0.5, uniforms.uPointer.value.y * -0.35, 0);
+    uniforms.uRipple.value += (rippleTarget - uniforms.uRipple.value) * 0.05;
+    rippleTarget *= 0.985; // ripples die away once the pointer rests
     layoutGlass();
+    layoutDroplets(uniforms.uTime.value);
     renderer.render(scene, camera);
   }
 
@@ -296,6 +386,13 @@ function start(host) {
   addEventListener('pointermove', (event) => {
     if (reducedMotion.matches) return;
     pointerTarget.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2);
+    // Where the pointer meets the surface, in the surface's own coordinates.
+    const halfHeight = CAMERA_Z * HALF_FOV_TAN;
+    uniforms.uRippleAt.value.set(
+      pointerTarget.x * halfHeight * camera.aspect - surface.position.x,
+      (pointerTarget.y * halfHeight - surface.position.y) / Math.cos(surface.rotation.x),
+    );
+    rippleTarget = 1;
   }, { passive: true });
   addEventListener('resize', () => { resize(); update(); });
   document.addEventListener('visibilitychange', update);

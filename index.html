@@ -69,26 +69,17 @@
   <main>
     <article class="card">
       <header class="identity">
-        <!-- Native fallback: shown when the LinkedIn badge below can't load -->
-        <div class="identity__fallback">
-          <span class="avatar" aria-hidden="true">JC</span>
-          <h1 class="identity__name">Jimmy Chen</h1>
-          <a class="identity__link" href="https://www.linkedin.com/in/jimmychen07" target="_blank"
-            rel="noopener noreferrer">
-            LinkedIn profile
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round" aria-hidden="true">
-              <path d="M7 17 17 7" />
-              <path d="M8 7h9v9" />
-            </svg>
-            <span class="visually-hidden">(opens in a new tab)</span>
-          </a>
-        </div>
-
-        <!-- LinkedIn badge: rendered into this element by LinkedIn's script -->
-        <div class="badge-base LI-profile-badge" data-locale="en_US" data-size="large" data-theme="dark"
-          data-type="HORIZONTAL" data-vanity="jimmychen07" data-version="v1"><a class="badge-base__link LI-simple-link"
-            href="https://au.linkedin.com/in/jimmychen07?trk=profile-badge" tabindex="-1" aria-hidden="true"></a></div>
+        <span class="avatar" aria-hidden="true">JC</span>
+        <h1 class="identity__name">Jimmy Chen</h1>
+        <a class="identity__link" href="https://www.linkedin.com/in/jimmychen07" target="_blank" rel="noopener noreferrer">
+          LinkedIn profile
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7" />
+            <path d="M8 7h9v9" />
+          </svg>
+          <span class="visually-hidden">(opens in a new tab)</span>
+        </a>
       </header>
 
       <nav aria-label="Links">
@@ -123,15 +114,6 @@
     </article>
   </main>
 
-  <script>
-    // Match the LinkedIn badge to the page's theme before LinkedIn's script reads it.
-    if (document.documentElement.dataset.theme === 'light') {
-      document.querySelector('.LI-profile-badge').dataset.theme = 'light';
-    }
-  </script>
-  <!-- If the badge script is blocked, show the native fallback immediately instead of waiting -->
-  <script src="https://platform.linkedin.com/badges/js/profile.js" async defer
-    onerror="document.documentElement.classList.add('badge-unavailable')"></script>
 </body>
 
 </html>

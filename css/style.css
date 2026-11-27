@@ -221,36 +221,12 @@
       inset 0 0 0 1px var(--hairline);
   }
 
-  /*
-   * Identity: who this page is about.
-   *
-   * The LinkedIn badge is a progressive enhancement. It is loaded by a
-   * third-party script that content blockers often stop, so the native
-   * fallback (monogram, name, profile link) is what's in the HTML. The
-   * fallback holds back briefly to give the badge a chance to arrive, and
-   * shows straight away if the script fails or scripting is off.
-   */
+  /* Identity: who this page is about. */
   .identity {
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    min-block-size: 10rem;
-  }
-
-  .identity__fallback {
     display: grid;
     justify-items: center;
     gap: 0.875rem;
     text-align: center;
-    animation: fade-in 0.6s 1.5s both;
-
-    .badge-unavailable & {
-      animation: none;
-    }
-
-    @media (scripting: none) {
-      animation: none;
-    }
   }
 
   .identity__name {
@@ -305,53 +281,11 @@
     user-select: none;
   }
 
-  /* LinkedIn's injected markup brings its own chrome; keep it invisible. */
-  .LI-profile-badge {
-    max-inline-size: 100%;
-    border-radius: 1.25rem !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    transition: translate 0.3s var(--ease-out);
-
-    & iframe {
-      max-inline-size: 100%;
-      border-radius: 1.25rem;
-    }
-
-    @media (hover: hover) {
-      &:hover {
-        translate: 0 -0.25rem;
-      }
-    }
-  }
-
-  /* Once the badge has rendered it replaces the fallback. The name stays in
-     the accessibility tree as the page's <h1>. */
-  .identity:has(
-      .LI-profile-badge[data-rendered],
-      .LI-profile-badge iframe,
-      .LI-profile-badge > :not(.LI-simple-link)
-    ) {
-    min-block-size: 0;
-
-    & .identity__fallback {
-      gap: 0;
-      animation: none;
-    }
-
-    & .avatar,
-    & .identity__link {
-      display: none;
-    }
-
-    & .identity__name {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
+  /* With WebGL the monogram sits on a glass bead drawn in the scene. */
+  .webgl .avatar {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
   }
 
   /* Actions: a short stack of full-width buttons. */
@@ -485,8 +419,7 @@
 
 @layer preferences {
   @media (prefers-reduced-motion: reduce) {
-    .button,
-    .LI-profile-badge {
+    .button {
       transition-property: background-color, border-color, box-shadow;
     }
   }
@@ -541,10 +474,6 @@
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
       box-shadow: none;
-      animation: none;
-    }
-
-    .identity__fallback {
       animation: none;
     }
   }
